@@ -1,0 +1,4 @@
+#value
+CCI1M:0.0
+#trend
+BU1M:020
