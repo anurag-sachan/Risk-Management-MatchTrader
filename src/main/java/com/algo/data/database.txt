@@ -1,4 +1,5 @@
 #value
-CCI1M:0.0
+CCI1M:-106.35109
 #trend
-BU1M:020
+BU1M:101
+riskCap:4000

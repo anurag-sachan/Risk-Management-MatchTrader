@@ -18,8 +18,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Scanner;
 import java.util.Set;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -113,8 +116,12 @@ public class Algo {
 
             // SL-price level
             if(stopLoss==0){
-                if(side.equals("SELL")) MatchTrader.editPosition(symbol, id, side, volume, openPrice+60, openPrice-120);
-                if(side.equals("BUY")) MatchTrader.editPosition(symbol, id, side, volume, openPrice-60, openPrice+120);
+                // int sL=60, spreads=20, tP=2*(sL+spreads); for 1:2 w/ spreads
+                int sL=60, spreads=20, tP=120;
+                if(side.equals("SELL")) MatchTrader.editPosition(symbol, id, side, volume, 0, openPrice-tP);
+                if(side.equals("BUY")) MatchTrader.editPosition(symbol, id, side, volume, 0, openPrice+tP);
+                // if(side.equals("SELL")) MatchTrader.editPosition(symbol, id, side, volume, openPrice+(sL+spreads), openPrice-tP);
+                // if(side.equals("BUY")) MatchTrader.editPosition(symbol, id, side, volume, openPrice-(sL+spreads), openPrice+tP);
             } 
             float slPips = calculateTradeSL(openPrice, stopLoss);
 
@@ -167,6 +174,67 @@ public class Algo {
             for (String position : newPositions) {
                 writer.println(position);
             }
+        }
+    }
+
+    public static void competition_acc(JsonNode position) throws InterruptedException, IOException {
+        String symbol = position.get("symbol").asText();
+        String side = position.get("side").asText();
+        double openPrice = position.get("openPrice").asDouble();
+        
+        int sl=60, spreads=20, tp=100;
+
+        // btc 1lot -> 80 pips -> 100$ (basically 1lot=100$), number of lots = risk capacity/100
+        // 5000/100 = 50 lots => max allowed lots 2.5 => iter 50/2.5 => iter = 25
+
+        int riskCap=Integer.parseInt(FileHandler.readFromFile("db", "riskCap"));
+        // float vol=riskCap/(sl+2*spreads);
+        int risk_per_lot=sl+2*spreads; //60 sL + 20 sp + 20 sp => 100
+        float max_allowed_lots=2.0f;
+        int iter=(int)(riskCap/(risk_per_lot*max_allowed_lots));
+
+
+        System.out.println();
+        System.out.println("xxxx ---- Click -> o <- to execute HF Orders ---- xxxx");
+        Scanner sc = new Scanner(System.in);
+        String mode = "";
+        
+        long startTime = System.currentTimeMillis();
+        while ((System.currentTimeMillis() - startTime) < 2000 && System.in.available() == 0) {
+            Thread.sleep(2000);
+        }
+        
+        if (System.in.available() > 0) {
+            mode = sc.nextLine().trim();
+        }
+
+        if((mode.equals("o") || mode.equals("O"))){
+            for(int i=0; i<iter; i++){
+                if(side.equals("BUY")){
+                    MatchTrader.openPosition(symbol, max_allowed_lots, "SELL");
+                    MatchTrader.openPosition(symbol, max_allowed_lots, "BUY");
+                }else{
+                    MatchTrader.openPosition(symbol, max_allowed_lots, "BUY");
+                    MatchTrader.openPosition(symbol, max_allowed_lots, "SELL");
+                }
+            }
+            Algo.closeFakePositions(side);
+            System.out.println();
+        }
+    }
+
+    private static void closeFakePositions(String orderSide) throws JsonMappingException, JsonProcessingException, IOException, InterruptedException {
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode root = mapper.readTree(MatchTrader.getOpenPositions());
+        JsonNode positions = root.get("positions");
+
+        for (JsonNode position : positions) {
+            String id = position.get("id").asText();
+            String symbol = position.get("symbol").asText();
+            String volume = position.get("volume").asText();
+            String side = position.get("side").asText();
+
+            if(!side.equals(orderSide)) MatchTrader.closePosition(id, symbol, side, volume);
         }
     }
 

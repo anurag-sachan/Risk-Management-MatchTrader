@@ -3,6 +3,12 @@ import java.io.IOException;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.Scanner;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 public class Main {
     public static void main(String[] args) throws Exception {
@@ -19,12 +25,16 @@ public class Main {
         }
     }
 
+    static int sleepTimer=20000;
     public static void algo() throws Exception{
         strategy();
-        Thread.sleep(20000);
+        Thread.sleep(sleepTimer);
     }
 
     public static void strategy() throws Exception{
+        // for competition accounts
+        competitiveCheck();
+
         Algo.syncPositions();
         HashSet<String> set=new HashSet<>();
         String[] pairs={"BTCUSDT"};
@@ -32,6 +42,8 @@ public class Main {
             float cci1m= Algo.CCI(pair, "|1");
             float LTP= Algo.LTP(pair);
             System.out.printf("\n%s: %s\nCCI 1M: %s", pair, LTP, cci1m);
+
+            // tradeLots
 
             Date time=new Date();
             String timeStr=time.toString();
@@ -59,6 +71,32 @@ public class Main {
             }
             System.out.println(str);
             System.out.println(" ------------------------------------------ ");
+        }
+    }
+
+    private static void competitiveCheck() throws JsonMappingException, JsonProcessingException, IOException, InterruptedException {
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode root = mapper.readTree(MatchTrader.getOpenPositions());
+        JsonNode positions = root.get("positions");
+
+        if(MatchTrader.base_url.equals("https://mtr-competition.fundingpips.com") && positions.size()==1){
+            Algo.competition_acc(positions.get(0));
+            sleepTimer=1000;
+        }
+        else{
+            Scanner sc = new Scanner(System.in);
+            int riskCap=Integer.parseInt(FileHandler.readFromFile("db", "riskCap"));
+            System.out.print("Enter Risk Capital (USD): ");
+            long startTime = System.currentTimeMillis();
+            while ((System.currentTimeMillis() - startTime) < 10000 && System.in.available() == 0) {
+                Thread.sleep(2000);
+            }
+            
+            if (System.in.available() > 0) {
+                riskCap=sc.nextInt();
+                FileHandler.writeToFile("db", "riskCap", String.valueOf(riskCap));
+            }
+            System.out.println(FileHandler.readFromFile("db", "riskCap"));
         }
     }
 
